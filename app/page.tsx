@@ -64,7 +64,7 @@ interface SunResponse {
 
 interface CityResponse {
   code: string;
-  location: Array<{ name: string }>;
+  location: Array<{ name: string; id: string; lat: string; lon: string; country?: string }>;
 }
 
 // ─── API ─────────────────────────────────────────────────────────────────────
@@ -75,7 +75,7 @@ const KEY = process.env.NEXT_PUBLIC_QWEATHER_KEY;
 async function fetchApi<T>(path: string, params: Record<string, string>): Promise<T> {
   const qs = new URLSearchParams({ key: KEY!, ...params });
   const res = await fetch(`${HOST}${path}?${qs}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`${path} HTTP ${res.status}`);
   return res.json() as Promise<T>;
 }
 
@@ -167,6 +167,28 @@ const GEO_CACHE_KEY = "weather-geo";
 const GEO_CACHE_TTL_MS = 30 * 60 * 1000;
 
 type GeoPoint = { lat: number; lon: number };
+
+function formatCoordinate(value: number): string {
+  return value.toFixed(2);
+}
+
+function toQWeatherLocation(loc: GeoPoint): string {
+  if (!Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) {
+    throw new Error("定位坐标无效");
+  }
+  if (Math.abs(loc.lat) > 90 || Math.abs(loc.lon) > 180) {
+    throw new Error("定位坐标超出范围");
+  }
+  return `${formatCoordinate(loc.lon)},${formatCoordinate(loc.lat)}`;
+}
+
+function cityLocationPoint(cityLocation?: CityResponse["location"][number]): GeoPoint | null {
+  if (!cityLocation) return null;
+  const lat = Number(cityLocation.lat);
+  const lon = Number(cityLocation.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon };
+}
 
 function readCachedLocation(): GeoPoint | null {
   if (typeof window === "undefined") return null;
@@ -446,23 +468,38 @@ export default function Home() {
 
   const loadWeather = useCallback(
     async (loc: { lat: number; lon: number }, mode: "initial" | "refresh") => {
-      const locStr = `${loc.lon},${loc.lat}`;
+      const coordLocation = toQWeatherLocation(loc);
+      let weatherLocation = coordLocation;
+      let minutelyLocation = coordLocation;
       setDataError(null);
       if (mode === "initial") setDataLoading(true);
       else setRefreshing(true);
 
       try {
-        fetchApi<CityResponse>("/geo/v2/city/lookup", { location: locStr })
-          .then((d) => setCity(d?.location?.[0]?.name ?? ""))
-          .catch(() => setCity(""));
+        try {
+          const cityData = await fetchApi<CityResponse>("/geo/v2/city/lookup", { location: coordLocation });
+          const matchedLocation = cityData?.location?.[0];
+          setCity(matchedLocation?.name ?? "");
+
+          if (matchedLocation?.id) {
+            weatherLocation = matchedLocation.id;
+          }
+
+          const canonicalPoint = cityLocationPoint(matchedLocation);
+          if (canonicalPoint) {
+            minutelyLocation = toQWeatherLocation(canonicalPoint);
+          }
+        } catch {
+          setCity("");
+        }
 
         const [r, now, hourly, daily, sun0, sun1] = await Promise.all([
-          fetchApi<RainResponse>("/v7/minutely/5m", { location: locStr }),
-          fetchApi<NowResponse>("/v7/weather/now", { location: locStr }),
-          fetchApi<HourlyResponse>("/v7/weather/24h", { location: locStr }),
-          fetchApi<DailyResponse>("/v7/weather/7d", { location: locStr }),
-          fetchApi<SunResponse>("/v7/astronomy/sun", { location: locStr, date: dateCode(0) }),
-          fetchApi<SunResponse>("/v7/astronomy/sun", { location: locStr, date: dateCode(1) }),
+          fetchApi<RainResponse>("/v7/minutely/5m", { location: minutelyLocation }).catch(() => null),
+          fetchApi<NowResponse>("/v7/weather/now", { location: weatherLocation }),
+          fetchApi<HourlyResponse>("/v7/weather/24h", { location: weatherLocation }),
+          fetchApi<DailyResponse>("/v7/weather/7d", { location: weatherLocation }),
+          fetchApi<SunResponse>("/v7/astronomy/sun", { location: weatherLocation, date: dateCode(0) }),
+          fetchApi<SunResponse>("/v7/astronomy/sun", { location: weatherLocation, date: dateCode(1) }),
         ]);
 
         if (r?.code === "200") setRain(r);
