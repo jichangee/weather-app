@@ -771,7 +771,7 @@ export default function Home() {
       <div className="flex flex-col items-center px-4 pb-12">
 
         {/* Location */}
-        <div className="w-full max-w-md pt-16 pb-2 text-center text-white">
+        <div className="w-full max-w-md pt-[max(40px,env(safe-area-inset-top))] pb-2 text-center text-white">
           {loading ? (
             <p className="text-sm opacity-40 animate-pulse">获取位置中…</p>
           ) : geoError ? (
@@ -785,13 +785,13 @@ export default function Home() {
 
         {/* Hero */}
         {now ? (
-          <div className="w-full max-w-md text-center text-white mt-2 mb-10 animate-fadein">
+          <div className="w-full max-w-md text-center text-white mt-2 mb-7 animate-fadein">
             <WeatherIcon icon={now.icon} className="weather-icon-hero opacity-90" />
             <div className="temp-hero font-extralight leading-none tracking-tighter tabular-nums">
               {now.temp}°
             </div>
             <div className="text-xl font-light mt-2 opacity-75">{now.text}</div>
-            <div className="text-sm opacity-40 mt-2 flex items-center justify-center gap-2">
+            <div className="text-sm opacity-60 mt-2 flex items-center justify-center gap-2">
               <span>体感 {now.feelsLike}°</span>
               <span>·</span>
               <span>{now.windDir} {now.windScale}级</span>
@@ -901,18 +901,17 @@ export default function Home() {
           to   { opacity: 1; transform: none; }
         }
         .glass-card {
-          background: rgba(255, 255, 255, 0.07);
+          background: linear-gradient(145deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.045));
           backdrop-filter: blur(28px);
           -webkit-backdrop-filter: blur(28px);
           border-radius: 20px;
           border: 1px solid rgba(255, 255, 255, 0.11);
         }
         .card-label {
-          font-size: 11px;
-          font-weight: 600;
-          letter-spacing: 0.09em;
-          text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.35);
+          font-size: 12px;
+          font-weight: 500;
+          letter-spacing: 0.04em;
+          color: rgba(255, 255, 255, 0.6);
           margin-bottom: 12px;
         }
         .weather-icon-hero { font-size: 68px; display: block; }
