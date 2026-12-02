@@ -229,7 +229,7 @@ function WeatherIcon({ icon, className = "" }: { icon: string; className?: strin
   return <i className={`qi-${icon} ${className}`} />;
 }
 
-function TempLineChart({ hourly }: { hourly: HourlyItem[] }) {
+function WeatherTrendChart({ hourly }: { hourly: HourlyItem[] }) {
   const data = hourly.slice(0, 24);
   if (data.length < 2) return null;
 
@@ -238,10 +238,16 @@ function TempLineChart({ hourly }: { hourly: HourlyItem[] }) {
   const maxT = Math.max(...temps) + 1;
   const range = maxT - minT;
 
-  const W = 420, H = 112;
-  const pL = 14, pR = 14, pT = 28, pB = 26;
+  const rainfall = data.map((h) => numberValue(h.precip));
+  const maxRain = Math.max(1, ...rainfall.map((value) => value ?? 0));
+  const hasRainData = rainfall.some((value) => value != null);
+  const rainTop = 150, rainBottom = 202;
+
+  const W = 420, H = 238;
+  const pL = 14, pR = 14, pT = 34;
   const cW = W - pL - pR;
-  const cH = H - pT - pB;
+  const tempBottom = 96;
+  const cH = tempBottom - pT;
 
   const px = (i: number) => pL + (i / (data.length - 1)) * cW;
   const py = (t: number) => pT + (1 - (t - minT) / range) * cH;
@@ -256,14 +262,32 @@ function TempLineChart({ hourly }: { hourly: HourlyItem[] }) {
     })
     .join(" ");
 
-  const areaPath = `${linePath} L${pts[pts.length - 1][0].toFixed(1)},${H - pB} L${pL},${H - pB}Z`;
-
-  // Evenly spread 6 labeled points
-  const step = Math.floor((data.length - 1) / 5);
-  const labelSet = new Set(Array.from({ length: 6 }, (_, i) => Math.min(i * step, data.length - 1)));
+  const areaPath = `${linePath} L${pts[pts.length - 1][0].toFixed(1)},${tempBottom} L${pL},${tempBottom}Z`;
+  const rainPoints = rainfall.map((value, i) =>
+    value == null ? null : [px(i), rainBottom - (value / maxRain) * (rainBottom - rainTop)] as [number, number]
+  );
+  const rainPath = rainPoints.map((point, i) => {
+    if (!point) return "";
+    const [x, y] = point;
+    return `${i === 0 || rainPoints[i - 1] == null ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  const labelSet = new Set(Array.from({ length: 5 }, (_, i) => Math.round(i * (data.length - 1) / 4)));
+  const peakRain = Math.max(...rainfall.map((value) => value ?? 0));
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block" }}>
+    <div>
+      <div className="flex items-center justify-between gap-3 mb-5 text-xs tabular-nums">
+        <span className="text-blue-100/80">气温 <span className="ml-1 font-semibold">{Math.min(...temps)}–{Math.max(...temps)}°</span></span>
+        <span className="text-teal-200/80">{!hasRainData ? "暂无降雨量数据" : peakRain === 0 ? "未来时段无降雨" : <>降雨峰值 <span className="ml-1 font-semibold">{peakRain} mm</span></>}</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block" }} role="img" aria-label="未来24小时气温与降雨趋势，气温单位摄氏度，降雨量单位毫米">
+      {Array.from(labelSet).map((i) => (
+        <line key={i} x1={px(i)} x2={px(i)} y1="24" y2={rainBottom} stroke="rgba(255,255,255,0.06)" strokeDasharray="3 5" />
+      ))}
+      <line x1={pL} x2={W - pR} y1="112" y2="112" stroke="rgba(255,255,255,0.08)" />
+      <text x={pL} y="12" fontSize="12" fill="rgba(180,220,255,0.85)">气温 / °C</text>
+      <text x={pL} y="137" fontSize="12" fill="rgba(100,220,210,0.85)">降雨量 / mm</text>
+      <line x1={pL} x2={W - pR} y1={rainBottom} y2={rainBottom} stroke="rgba(255,255,255,0.12)" />
       <defs>
         <linearGradient id="tg" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="rgba(120,180,255,0.28)" />
@@ -271,19 +295,37 @@ function TempLineChart({ hourly }: { hourly: HourlyItem[] }) {
         </linearGradient>
       </defs>
 
-      {/* Area fill */}
       <path d={areaPath} fill="url(#tg)" />
 
-      {/* Line */}
       <path
         d={linePath}
         fill="none"
         stroke="rgba(150,200,255,0.85)"
-        strokeWidth="2"
+        strokeWidth="2.5"
         strokeLinecap="round"
       />
 
-      {/* Points and labels */}
+      <path d={rainPath} fill="none" stroke="rgba(100,220,210,0.9)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      {!hasRainData && (
+        <text x={W / 2} y="180" textAnchor="middle" fontSize="13" fill="rgba(255,255,255,0.5)">暂无降雨量数据</text>
+      )}
+      {rainPoints.map((point, i) => {
+        if (!point) return null;
+        const [x, y] = point;
+        const show = labelSet.has(i) && rainfall[i] !== 0;
+        return (
+          <g key={i}>
+            {show && <circle cx={x} cy={y} r="3" fill="rgb(100,220,210)" stroke="#19374a" strokeWidth="2" />}
+            <title>{`${timePart(data[i].fxTime)} 降雨量 ${rainfall[i]} mm`}</title>
+            {show && (
+              <text x={x} y={y - 9} textAnchor={i === 0 ? "start" : i === data.length - 1 ? "end" : "middle"} fontSize="13" fontWeight="600" fill="rgba(150,235,225,0.95)">
+                {rainfall[i]}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
       {pts.map(([x, y], i) => {
         const show = labelSet.has(i);
         const anchor = i === 0 ? "start" : i === data.length - 1 ? "end" : "middle";
@@ -292,8 +334,10 @@ function TempLineChart({ hourly }: { hourly: HourlyItem[] }) {
             <circle
               cx={x}
               cy={y}
-              r={show ? 3.5 : 2}
-              fill={show ? "rgba(180,220,255,0.95)" : "rgba(150,200,255,0.4)"}
+              r={show ? 3.5 : 0}
+              fill="rgb(180,220,255)"
+              stroke="#19334f"
+              strokeWidth="2"
             />
             {show && (
               <>
@@ -301,27 +345,28 @@ function TempLineChart({ hourly }: { hourly: HourlyItem[] }) {
                   x={x}
                   y={y - 9}
                   textAnchor={anchor}
-                  fontSize="13"
-                  fill="rgba(220,240,255,0.88)"
+                  fontSize="14"
+                  fill="rgba(220,240,255,0.95)"
                   fontWeight="600"
                 >
                   {temps[i]}°
                 </text>
                 <text
                   x={x}
-                  y={H - 5}
+                  y={H - 7}
                   textAnchor={anchor}
-                  fontSize="11"
-                  fill="rgba(255,255,255,0.35)"
+                  fontSize="12"
+                  fill="rgba(255,255,255,0.55)"
                 >
-                  {timePart(data[i].fxTime)}
+                  {data[i].fxTime.slice(0, 10) !== data[0].fxTime.slice(0, 10) ? "次日 " : ""}{timePart(data[i].fxTime)}
                 </text>
               </>
             )}
           </g>
         );
       })}
-    </svg>
+      </svg>
+    </div>
   );
 }
 
@@ -779,11 +824,14 @@ export default function Home() {
 
         <div className="w-full max-w-md flex flex-col gap-3">
 
-          {/* Temperature trend chart */}
+          {/* Hourly weather trends */}
           {weatherHourly && (
             <div className="glass-card px-4 pt-4 pb-3 animate-fadein-slow">
-              <p className="card-label">气温趋势</p>
-              <TempLineChart hourly={weatherHourly.hourly} />
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-medium text-white/85">气温与降雨</p>
+                <span className="text-[11px] text-white/50 rounded-full border border-white/10 px-2 py-0.5">未来 24 小时</span>
+              </div>
+              <WeatherTrendChart hourly={weatherHourly.hourly} />
             </div>
           )}
 
