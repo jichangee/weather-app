@@ -230,7 +230,7 @@ function WeatherIcon({ icon, className = "" }: { icon: string; className?: strin
 }
 
 function WeatherTrendChart({ hourly }: { hourly: HourlyItem[] }) {
-  const data = hourly.slice(0, 24);
+  const data = hourly.slice(0, 12);
   if (data.length < 2) return null;
 
   const temps = data.map((h) => Number(h.temp));
@@ -280,7 +280,7 @@ function WeatherTrendChart({ hourly }: { hourly: HourlyItem[] }) {
         <span className="text-blue-100/80">气温 <span className="ml-1 font-semibold">{Math.min(...temps)}–{Math.max(...temps)}°</span></span>
         <span className="text-teal-200/80">{!hasRainData ? "暂无降雨量数据" : peakRain === 0 ? "未来时段无降雨" : <>降雨峰值 <span className="ml-1 font-semibold">{peakRain} mm</span></>}</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block" }} role="img" aria-label="未来24小时气温与降雨趋势，气温单位摄氏度，降雨量单位毫米">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ display: "block" }} role="img" aria-label="未来12小时气温与降雨趋势，气温单位摄氏度，降雨量单位毫米">
       {Array.from(labelSet).map((i) => (
         <line key={i} x1={px(i)} x2={px(i)} y1="24" y2={rainBottom} stroke="rgba(255,255,255,0.06)" strokeDasharray="3 5" />
       ))}
@@ -829,7 +829,7 @@ export default function Home() {
             <div className="glass-card px-4 pt-4 pb-3 animate-fadein-slow">
               <div className="flex items-center justify-between mb-3">
                 <p className="text-sm font-medium text-white/85">气温与降雨</p>
-                <span className="text-[11px] text-white/50 rounded-full border border-white/10 px-2 py-0.5">未来 24 小时</span>
+                <span className="text-[11px] text-white/50 rounded-full border border-white/10 px-2 py-0.5">未来 12 小时</span>
               </div>
               <WeatherTrendChart hourly={weatherHourly.hourly} />
             </div>
